@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fool the Machine — Transfer Learning CV Prototype</title>
+  <link rel="stylesheet" href="./css/prototype.css" />
+</head>
+<body>
+  <!-- Top Status & ML Telemetry Strip -->
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>FOOL THE MACHINE <span style="font-weight:400;color:var(--muted);">// CV Prototype</span></h1>
+      <span id="model-status-badge" class="badge">Loading MobileNet + KNN...</span>
+      <span id="phase-badge" class="badge phase-badge">PHASE: LOBBY</span>
+    </div>
+    <div class="telemetry-strip">
+      <span>Backend: <strong id="tel-backend">--</strong></span>
+      <span>Embed: <strong id="tel-dim">--</strong></span>
+      <span>Infer: <strong id="tel-ms">0.0 ms</strong></span>
+      <span>FPS: <strong id="tel-fps">0</strong></span>
+      <span>Tensors: <strong id="tel-tensors">0</strong></span>
+      <span>Motion: <strong id="tel-motion">0.00</strong></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT COLUMN: Live Webcam + 224x224 ROI Overlay + Classifier Meter -->
+    <section>
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Vision Feed &amp; 224×224 MobileNet ROI</h2>
+          <div class="btn-row">
+            <select id="camera-select" title="Select camera source">
+              <option value="webcam">Default Webcam</option>
+              <option value="synthetic">Simulated Test Feed (No Webcam)</option>
+            </select>
+            <button id="btn-mirror" class="btn btn-sm" type="button">Mirror: ON</button>
+          </div>
+        </div>
+
+        <div class="viewport-wrap">
+          <video id="webcam-video" autoplay playsinline muted></video>
+          <canvas id="overlay-canvas" width="640" height="480"></canvas>
+          <div class="viewport-banner">
+            <span id="roi-mode-pill" class="badge">Square Target Zone (224×224)</span>
+            <span id="timer-pill" class="timer-pill hidden">01:00.0</span>
+          </div>
+        </div>
+
+        <!-- Quick Synthetic Stimulus Switcher (shown only when Simulated Feed is active) -->
+        <div id="synth-bar" class="synth-bar hidden">
+          <strong style="color:var(--accent);">Test Stimulus:</strong>
+          <button class="btn btn-sm synth-btn" data-pattern="empty" type="button">1. Empty Wall</button>
+          <button class="btn btn-sm synth-btn" data-pattern="decoy_hand" type="button">2. Decoy Hand</button>
+          <button class="btn btn-sm synth-btn" data-pattern="secret_star" type="button">3. Golden Star (Secret)</button>
+          <button class="btn btn-sm synth-btn" data-pattern="trick_gear" type="button">4. Sunburst Gear (Lookalike)</button>
+          <button class="btn btn-sm synth-btn" data-pattern="trick_mug" type="button">5. Blue Mug (Unrelated)</button>
+        </div>
+
+        <!-- Live Hybrid KNN + Cosine Match Gauge -->
+        <div class="meter-section">
+          <div class="meter-labels">
+            <span>Secret Sign Match (<span id="warmth-label">IDLE</span>)</span>
+            <span id="score-readout" class="score-big">0.0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="meter-fill" class="meter-fill"></div>
+            <div id="meter-threshold-line" class="meter-threshold-line" style="left: 72%;" title="Acceptance Threshold"></div>
+          </div>
+
+          <div id="hold-wrap" style="margin-top:8px;">
+            <div class="meter-labels" style="margin-bottom:2px;">
+              <span>Sustained Lock-In Hold (<span id="hold-req-label">1.5s</span> steady above threshold)</span>
+              <span id="hold-pct-label">0%</span>
+            </div>
+            <div class="hold-track">
+              <div id="hold-fill" class="hold-fill"></div>
+            </div>
+          </div>
+
+          <div class="submetrics-grid">
+            <div class="submetric">
+              <span>KNN Vote (K=<em id="sub-k">11</em>)</span>
+              <strong id="sub-knn">0%</strong>
+            </div>
+            <div class="submetric">
+              <span>Cosine Sim (Secret)</span>
+              <strong id="sub-sim-s">0.000</strong>
+            </div>
+            <div class="submetric">
+              <span>Cosine Sim (Other)</span>
+              <strong id="sub-sim-o">0.000</strong>
+            </div>
+            <div class="submetric">
+              <span>Open-Set Gate</span>
+              <strong id="sub-gate">1.00</strong>
+            </div>
+          </div>
+
+          <canvas id="sparkline-canvas" width="560" height="54" title="Recent 160-frame match score history &amp; threshold line"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Phase Gameplay Controls + ML Hyperparameter Inspector -->
+    <section>
+      <!-- Referee Round Control Bar -->
+      <div class="card">
+        <div class="card-header">
+          <h2>3-Minute Round Controller (Referee)</h2>
+          <div class="btn-row">
+            <button id="btn-start-round" class="btn btn-primary btn-sm" type="button" disabled>Start New 3-Min Round</button>
+            <button id="btn-pause-timer" class="btn btn-sm hidden" type="button">Pause</button>
+            <button id="btn-add-time" class="btn btn-sm hidden" type="button">+15s</button>
+            <button id="btn-reset-lobby" class="btn btn-sm" type="button">Reset / Sandbox</button>
+          </div>
+        </div>
+        <div id="phase-instructions" style="color:var(--muted);font-size:13px;">
+          Initializing TensorFlow.js MobileNet feature extractor...
+        </div>
+      </div>
+
+      <!-- PANEL A: TEACH & SANDBOX TRAINING -->
+      <div id="panel-teach" class="card">
+        <div class="card-header">
+          <h3 id="teach-heading">Sandbox / Team A Teaching — Transfer Learning</h3>
+          <span style="font-size:11px;color:var(--muted);">Shortcuts: Hold [S] or [E]</span>
+        </div>
+
+        <!-- Class 1: Secret Sign -->
+        <div class="class-box">
+          <div class="class-box-header">
+            <strong>Class 1: "Secret Sign / Object"</strong>
+            <span id="secret-count-pill" class="count-pill">0 / 20+ shots</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+            Hold button while tilting/shifting your secret sign inside the square box.
+            Diversity: <strong id="secret-div-label">--</strong>
+          </div>
+          <button id="btn-capture-secret" class="btn btn-success btn-capture" type="button" disabled>
+            Hold to Capture SECRET SIGN [Key: S]
+          </button>
+          <div class="btn-row" style="margin-top:6px;">
+            <button id="btn-undo-secret" class="btn btn-sm" type="button">Undo Last 5</button>
+            <button id="btn-clear-secret" class="btn btn-sm" type="button">Clear Secret</button>
+          </div>
+          <div id="secret-thumbs" class="thumb-strip"></div>
+        </div>
+
+        <!-- Class 2: Everything Else -->
+        <div class="class-box">
+          <div class="class-box-header">
+            <strong>Class 2: "Everything Else" (Background + Decoys)</strong>
+            <span id="other-count-pill" class="count-pill">0 / 20+ shots</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+            Capture empty booth background, neutral poses, AND decoy gestures to armor the AI!
+            Diversity: <strong id="other-div-label">--</strong>
+          </div>
+          <button id="btn-capture-other" class="btn btn-amber btn-capture" type="button" disabled>
+            Hold to Capture EVERYTHING ELSE [Key: E]
+          </button>
+          <div class="btn-row" style="margin-top:6px;">
+            <button id="btn-undo-other" class="btn btn-sm" type="button">Undo Last 5</button>
+            <button id="btn-clear-other" class="btn btn-sm" type="button">Clear Other</button>
+          </div>
+          <div id="other-thumbs" class="thumb-strip"></div>
+        </div>
+
+        <!-- Live LOOCV Calibration Diagnostic -->
+        <div id="cal-box" class="cal-box">
+          <div class="cal-metrics">
+            <span>LOOCV Acc: <strong id="cal-acc">--</strong></span>
+            <span>Intra-Secret P10: <strong id="cal-p10">--</strong></span>
+            <span>Other→Secret P90: <strong id="cal-p90">--</strong></span>
+            <span>Gate: <strong id="cal-gate">--</strong></span>
+          </div>
+          <ul id="cal-warnings" class="warn-list"></ul>
+        </div>
+
+        <div id="teach-actions" class="btn-row hidden" style="margin-top:10px;">
+          <button id="btn-finish-teach" class="btn btn-primary" type="button" disabled>
+            Lock In Model &amp; Verify (Need ≥20 Secret &amp; ≥20 Other)
+          </button>
+          <button id="btn-force-lock" class="btn btn-sm" type="button">Referee Force Lock-In</button>
+        </div>
+      </div>
+
+      <!-- PANEL B: VERIFY (Team A Sanity Gate) -->
+      <div id="panel-verify" class="card hidden">
+        <div class="card-header">
+          <h3>Team A Model Sanity Check (Before Team B Looks)</h3>
+          <button id="btn-skip-verify" class="btn btn-sm" type="button">Referee Skip Check</button>
+        </div>
+        <div id="verify-step-neutral" class="check-step">
+          <strong>1. Neutral / Background Check:</strong> Step out or show neutral pose so score stays low (&lt;60%) for 1s.
+          <span id="verify-neutral-status" class="badge" style="float:right;">Pending</span>
+        </div>
+        <div id="verify-step-secret" class="check-step">
+          <strong>2. Secret Sign Recognition Check:</strong> Hold up your Secret Sign above threshold for 1s to confirm &amp; save reference frame.
+          <span id="verify-secret-status" class="badge" style="float:right;">Waiting</span>
+        </div>
+      </div>
+
+      <!-- PANEL C: HANDOFF (Blindfold Active) -->
+      <div id="panel-handoff" class="card hidden">
+        <div class="card-header">
+          <h3>Blindfold Mode Active — Team B Handoff</h3>
+        </div>
+        <p style="margin:0 0 12px;color:var(--muted);">
+          All Team A training thumbnails and secret diagnostics are now hidden. Have <strong>Team B (Tricksters)</strong> step in front of the webcam.
+        </p>
+        <button id="btn-start-trick" class="btn btn-primary" type="button" style="width:100%;padding:12px;">
+          Start Team B Trickster Clock (60 Seconds)
+        </button>
+      </div>
+
+      <!-- PANEL D: TRICK (Team B Active Attempt) -->
+      <div id="panel-trick" class="card hidden">
+        <div class="card-header">
+          <h3>Team B (Tricksters) — Fool the Machine!</h3>
+          <span id="trick-peak-badge" class="badge">Peak Match: 0.0%</span>
+        </div>
+        <p style="margin:0;color:var(--muted);">
+          Show gestures or objects inside the square target box. Use the <strong>Cold → Warm → Hot</strong> gauge to steer toward the decision boundary and <strong>hold steady above threshold for <span id="trick-hold-sec">1.5</span>s</strong>!
+        </p>
+      </div>
+
+      <!-- PANEL E: REFEREE JUDGE (Triggered!) -->
+      <div id="panel-judge" class="card hidden">
+        <div class="card-header">
+          <h3 style="color:#86efac;">AI Triggered! Referee Ruling Required</h3>
+        </div>
+        <p style="margin:0 0 10px;font-size:13px;">
+          The KNN + MobileNet model accepted this pose! Referee: Did Team B trick the AI using <strong>something else</strong>, or did they perform Team A's actual Secret Sign?
+        </p>
+        <div class="compare-grid" style="margin-bottom:12px;">
+          <div class="snap-card">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px;">Team B Trigger Shot</div>
+            <img id="judge-trick-img" alt="Team B trigger snapshot" />
+            <div id="judge-score-meta" style="font-family:var(--mono);font-size:11px;margin-top:4px;color:#86efac;"></div>
+          </div>
+          <div class="snap-card">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px;">Referee Secret Peek</div>
+            <img id="judge-secret-img" class="hidden" alt="Team A secret reference" />
+            <div id="judge-secret-placeholder" style="padding:36px 8px;color:var(--muted);font-size:12px;">
+              Hidden from Team B.<br/>Hold button below to peek privately.
+            </div>
+            <button id="btn-peek-secret" class="btn btn-sm" type="button" style="margin-top:6px;">Hold to Peek Secret Sign</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-confirm-trick" class="btn btn-success" type="button" style="flex:1;padding:11px;">
+            Valid Trick! (Something Else → Team B Wins)
+          </button>
+          <button id="btn-reject-trick" class="btn btn-danger" type="button" style="flex:1;padding:11px;">
+            Disallow (Actual Sign / Foul → Resume Clock)
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL F: POST-ROUND REVEAL & ML EXPLAINABILITY -->
+      <div id="panel-reveal" class="card hidden">
+        <div class="card-header">
+          <h3 id="reveal-winner-banner" style="color:#86efac;font-size:15px;">Round Complete</h3>
+          <button id="btn-next-round" class="btn btn-primary btn-sm" type="button">New Round</button>
+        </div>
+        <div id="reveal-summary-text" style="font-size:13px;color:var(--muted);"></div>
+
+        <div class="compare-grid">
+          <div class="snap-card">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px;">Team A: Secret Sign</div>
+            <img id="reveal-secret-img" alt="Team A secret sign" />
+            <ul id="reveal-secret-features" class="feature-list"></ul>
+          </div>
+          <div class="snap-card">
+            <div id="reveal-trick-title" style="font-size:12px;font-weight:700;margin-bottom:4px;">Team B: Winning Trick</div>
+            <img id="reveal-trick-img" alt="Team B attempt" />
+            <ul id="reveal-trick-features" class="feature-list"></ul>
+          </div>
+        </div>
+
+        <div class="cal-box" style="margin-top:10px;">
+          <div id="reveal-ml-breakdown" style="font-family:var(--mono);font-size:12px;"></div>
+          <div style="margin-top:8px;font-size:12px;color:var(--muted);">Closest Matched "Secret Sign" Training Examples in KNN Space:</div>
+          <div id="reveal-nn-thumbs" class="thumb-strip"></div>
+        </div>
+
+        <details style="margin-top:10px;">
+          <summary style="cursor:pointer;font-size:12px;color:var(--muted);">
+            Peer Leaderboard Event Payload (<code>ftm:round-complete</code>)
+          </summary>
+          <pre id="reveal-json-payload" class="json-preview"></pre>
+        </details>
+      </div>
+
+      <!-- COLLAPSIBLE ML / CV HYPERPARAMETER INSPECTOR -->
+      <details class="card" open>
+        <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--muted);text-transform:uppercase;">
+          ML / Computer Vision Hyperparameters &amp; Peer Hook Controls
+        </summary>
+        <div class="control-grid" style="margin-top:12px;">
+          <div class="field">
+            <label for="ctrl-k"><span>KNN Neighbors (K)</span><strong id="val-k">11</strong></label>
+            <input id="ctrl-k" type="range" min="3" max="21" step="2" value="11" />
+          </div>
+          <div class="field">
+            <label for="ctrl-threshold"><span>Acceptance Threshold</span><strong id="val-threshold">72%</strong></label>
+            <input id="ctrl-threshold" type="range" min="0.50" max="0.90" step="0.02" value="0.72" />
+          </div>
+          <div class="field">
+            <label for="ctrl-hold"><span>Hold-to-Trigger (sec)</span><strong id="val-hold">1.5s</strong></label>
+            <input id="ctrl-hold" type="range" min="0.5" max="3.0" step="0.25" value="1.5" />
+          </div>
+          <div class="field">
+            <label for="ctrl-strictness"><span>Open-Set Cosine Gate</span></label>
+            <select id="ctrl-strictness">
+              <option value="standard" selected>Standard (Balanced)</option>
+              <option value="lenient">Lenient (Easier to Fool)</option>
+              <option value="strict">Strict (Tighter Cluster)</option>
+              <option value="off">Off (Pure KNN + Distance)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ctrl-roi"><span>MobileNet Crop Mode</span></label>
+            <select id="ctrl-roi">
+              <option value="square" selected>Centered Square ROI (Recommended)</option>
+              <option value="full">Full Webcam Frame (Squashed)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ctrl-minshots"><span>Min Shots / Class</span><strong id="val-minshots">20</strong></label>
+            <input id="ctrl-minshots" type="range" min="5" max="40" step="5" value="20" />
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- TensorFlow.js + Pretrained MobileNet + KNN Classifier (Client-Side, No Server) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
+
+  <!-- Modular Core CV/ML & Game Engines -->
+  <script src="./js/ml-engine.js"></script>
+  <script src="./js/camera.js"></script>
+  <script src="./js/game-engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
