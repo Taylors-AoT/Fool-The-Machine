@@ -145,6 +145,7 @@
         [CLASS_SECRET]: [],
         [CLASS_OTHER]: [],
       };
+      this._ambientBuffer = [];
       this._nextExampleId = 1;
 
       this.calibration = null;
@@ -417,6 +418,7 @@
 
     resetSmoothing() {
       this.smoothedScore = 0;
+      this.lastPrediction = null;
     }
 
     _rebuildKnnClass(label) {
@@ -445,8 +447,150 @@
         other,
         total: secret + other,
         minRequired: minReq,
+        secretReady: secret >= minReq,
         isReady: secret >= minReq && other >= minReq,
       };
+    }
+
+    /**
+     * Passively records an ambient camera frame before/between captures so one-button
+     * beginner training automatically has real room background embeddings.
+     */
+    recordAmbientCandidate(source) {
+      let tensor = null;
+      try {
+        let vector = null;
+        if (source instanceof Float32Array || Array.isArray(source)) {
+          vector = l2NormalizeArray(source);
+        } else {
+          if (!this.isLoaded || !this.net) return false;
+          const extracted = this._extractNormalizedEmbedding(source);
+          tensor = extracted.tensor;
+          vector = extracted.vector;
+        }
+        if (!this.embeddingDim) this.embeddingDim = vector.length;
+
+        if (this._ambientBuffer.length > 0) {
+          const last = this._ambientBuffer[this._ambientBuffer.length - 1];
+          if (dotProduct(vector, last) > 0.997) return false;
+        }
+        this._ambientBuffer.push(vector);
+        if (this._ambientBuffer.length > 16) {
+          this._ambientBuffer.shift();
+        }
+        return true;
+      } finally {
+        if (tensor) tensor.dispose();
+      }
+    }
+
+    /**
+     * Ensures the 'other' ("everything else") class has at least `minShotsPerClass`
+     * clean negative embeddings without requiring beginners to manually train a 2nd class,
+     * while pruning any auto-captured ambient frames that accidentally overlapped the Secret Sign.
+     *
+     * @param {Array<HTMLCanvasElement|Float32Array>} [peripheralSources]
+     */
+    ensureAutoNegatives(peripheralSources = []) {
+      const secrets = this.examples[CLASS_SECRET];
+      if (secrets.length === 0) return this.getCounts();
+
+      const dim = secrets[0].vector.length;
+      const centroidRaw = new Float32Array(dim);
+      for (let i = 0; i < secrets.length; i++) {
+        const sv = secrets[i].vector;
+        for (let d = 0; d < dim; d++) centroidRaw[d] += sv[d];
+      }
+      const centroid = l2NormalizeArray(centroidRaw);
+
+      const secretToCentroid = secrets
+        .map((s) => dotProduct(s.vector, centroid))
+        .sort((a, b) => a - b);
+      const p15 = percentile(secretToCentroid, 15);
+      const contaminationCutoff = Math.max(0.60, p15 - 0.08);
+
+      // 1. Prune any auto-background frames that look too close to Team A's Secret Sign
+      const beforeOtherLen = this.examples[CLASS_OTHER].length;
+      this.examples[CLASS_OTHER] = this.examples[CLASS_OTHER].filter((entry) => {
+        if (entry.subtag !== 'auto_bg') return true; // Keep manual decoys untouched
+        return dotProduct(entry.vector, centroid) < contaminationCutoff;
+      });
+      if (this.examples[CLASS_OTHER].length !== beforeOtherLen) {
+        this._rebuildKnnClass(CLASS_OTHER);
+      }
+
+      const targetOther = Math.max(this.config.minShotsPerClass, 20);
+      if (this.examples[CLASS_OTHER].length >= targetOther) {
+        if (secrets.length >= 3) this.calibrate();
+        return this.getCounts();
+      }
+
+      // 2. Gather candidate background embeddings from ambient buffer + live peripheral crops
+      const candidates = [];
+      for (let i = 0; i < this._ambientBuffer.length; i++) {
+        const vec = this._ambientBuffer[i];
+        if (vec.length === dim) {
+          const sim = dotProduct(vec, centroid);
+          if (sim < contaminationCutoff) candidates.push({ vec, sim });
+        }
+      }
+
+      for (let i = 0; i < peripheralSources.length; i++) {
+        const src = peripheralSources[i];
+        if (!src) continue;
+        let t = null;
+        try {
+          let vec = null;
+          if (src instanceof Float32Array || Array.isArray(src)) {
+            vec = l2NormalizeArray(src);
+          } else if (this.isLoaded && this.net) {
+            const ext = this._extractNormalizedEmbedding(src);
+            t = ext.tensor;
+            vec = ext.vector;
+          }
+          if (vec && vec.length === dim) {
+            const sim = dotProduct(vec, centroid);
+            if (sim < Math.min(0.84, p15 - 0.03)) {
+              candidates.push({ vec, sim });
+            }
+          }
+        } finally {
+          if (t) t.dispose();
+        }
+      }
+
+      // Rank cleanest (lowest similarity to secret sign) first
+      candidates.sort((a, b) => a.sim - b.sim);
+
+      for (let i = 0; i < candidates.length; i++) {
+        if (this.examples[CLASS_OTHER].length >= targetOther) break;
+        this.addExample(CLASS_OTHER, candidates[i].vec, {
+          subtag: 'auto_bg',
+          skipDuplicateCheck: true,
+        });
+      }
+
+      // 3. Mathematical fallback safety net if camera edges were completely uniform/occluded
+      let synthIdx = 0;
+      while (this.examples[CLASS_OTHER].length < targetOther) {
+        const synth = new Float32Array(dim);
+        const maxVal = Math.max(...centroid, 0.05);
+        for (let d = 0; d < dim; d++) {
+          const inv = Math.max(0, maxVal - centroid[d]);
+          const wave = 0.03 * Math.abs(Math.sin((d + 1) * (synthIdx + 3) * 0.37));
+          synth[d] = inv * 0.65 + wave;
+        }
+        this.addExample(CLASS_OTHER, synth, {
+          subtag: 'auto_bg',
+          skipDuplicateCheck: true,
+        });
+        synthIdx++;
+      }
+
+      if (secrets.length >= 3 && this.examples[CLASS_OTHER].length >= 3) {
+        this.calibrate();
+      }
+      return this.getCounts();
     }
 
     /**

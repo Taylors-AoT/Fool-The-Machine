@@ -310,3 +310,72 @@ test('GameEngine: Team A wins when Team B 60s clock expires without fooling the 
   assert.equal(game.round.result.winner, 'teamA');
   assert.equal(game.round.result.reason, 'time_expired');
 });
+
+test('Minimalist One-Button Booth Flow: auto-negatives prune contaminated frames, start timer on 1st shot, and mask sign name', async () => {
+  const rng = createRng(9001);
+  const DIM = 128;
+  const ml = new MLEngine({ minShotsPerClass: 20, threshold: 0.72, emaAlpha: 1.0 });
+  const game = new GameEngine(ml, { teachDurationMs: 60000, trickDurationMs: 60000 });
+
+  // Boot into standby TEACH mode (timer doesn't tick before first sample)
+  game.startRound({
+    teamAName: 'Pixel Pals',
+    teamBName: 'Tricksters',
+    secretSignName: 'Thumbs up',
+    autoStartTimer: false,
+  });
+  assert.equal(game.phase, GameEngine.PHASES.TEACH);
+  assert.equal(game.waitingForFirstShot, true);
+  game.tickTimer(5000);
+  assert.equal(game.remainingMs, 60000, 'Standby timer must not tick before first shot');
+
+  const secretBase = makeBasePrototype(DIM, 0, 28, rng);
+  const roomBgBase = makeBasePrototype(DIM, 64, 96, rng);
+
+  // Record 6 clean room ambient candidates AND 2 contaminated frames (where player already held secret sign!)
+  for (let i = 0; i < 6; i++) {
+    ml.recordAmbientCandidate(makeClusterVector(roomBgBase, 0.14, rng));
+  }
+  ml.recordAmbientCandidate(makeClusterVector(secretBase, 0.08, rng));
+  ml.recordAmbientCandidate(makeClusterVector(secretBase, 0.09, rng));
+
+  // Team A clicks CAPTURE SAMPLE (+3) seven times = 21 secret shots ONLY (zero manual 'other' clicks!)
+  for (let i = 0; i < 21; i++) {
+    ml.addExample('secret', makeClusterVector(secretBase, 0.14, rng), { skipDuplicateCheck: true });
+    if (i === 0) {
+      game.notifyShotCaptured({ dataUrl: 'data:image/jpeg;base64,first', canvas: null });
+    }
+  }
+  assert.equal(game.waitingForFirstShot, false);
+  game.tickTimer(18000);
+  assert.equal(game.remainingMs, 42000);
+  assert.equal(game.getState().visibleSignName, 'Thumbs up');
+
+  // Hand off directly to Team B -> auto-populates >=20 clean negatives and masks sign name!
+  const peripheralPatches = [];
+  for (let i = 0; i < 16; i++) {
+    peripheralPatches.push(makeClusterVector(roomBgBase, 0.16, rng));
+  }
+  const ho = game.handOffToTeamB({ peripheralSources: peripheralPatches });
+  assert.equal(ho.ok, true);
+  assert.equal(game.phase, GameEngine.PHASES.HANDOFF);
+  assert.equal(game.getState().visibleSignName, 'Hidden');
+  assert.ok(ml.getCounts().other >= 20, `Expected >=20 auto-negatives, got ${ml.getCounts().other}`);
+
+  // Verify classifier accurately rejects room background and accepts secret/lookalike
+  const bgPred = await ml.predict(makeClusterVector(roomBgBase, 0.12, rng));
+  assert.equal(bgPred.isMatch, false);
+  assert.ok(bgPred.matchScore < 0.20, `Background score should be low, got ${bgPred.matchScore}`);
+
+  const signPred = await ml.predict(makeClusterVector(secretBase, 0.12, rng));
+  assert.equal(signPred.isMatch, true);
+  assert.ok(signPred.matchScore >= 0.80, `Secret sign score should be high, got ${signPred.matchScore}`);
+
+  // Start Team B trick timer and test early end -> reveals sign name in result
+  game.startTrickPhase();
+  assert.equal(game.phase, GameEngine.PHASES.TRICK);
+  game.endTrickEarly();
+  assert.equal(game.phase, GameEngine.PHASES.REVEAL);
+  assert.equal(game.getState().visibleSignName, 'Thumbs up');
+  assert.equal(game.round.result.secretSignName, 'Thumbs up');
+});

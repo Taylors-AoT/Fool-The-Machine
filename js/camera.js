@@ -43,7 +43,12 @@
       this.videoEl = videoEl;
       this.mirror = options.mirror !== undefined ? options.mirror : true;
       this.roiMode = options.roiMode || 'square';
-      this.roiScale = options.roiScale || 0.78;
+      this.roiScale = options.roiScale || 0.62;
+
+      this._bgCanvas = document.createElement('canvas');
+      this._bgCanvas.width = MOBILENET_SIZE;
+      this._bgCanvas.height = MOBILENET_SIZE;
+      this._bgCtx = this._bgCanvas.getContext('2d');
 
       this.stream = null;
       this.activeDeviceId = null;
@@ -294,6 +299,49 @@
       const tctx = thumb.getContext('2d');
       tctx.drawImage(this.roiCanvas, 0, 0, size, size);
       return thumb.toDataURL('image/jpeg', 0.76);
+    }
+
+    /**
+     * Captures a 224x224 peripheral background crop from the outer edges/corners
+     * of the webcam frame (outside the center dashed target box) to automatically
+     * populate clean room-background negatives ("everything else") for one-button UX.
+     */
+    capturePeripheralPatch(slotIndex = 0) {
+      if (!this.isReady()) return null;
+      const vw = this.videoEl.videoWidth || 640;
+      const vh = this.videoEl.videoHeight || 480;
+      const patch = Math.max(96, Math.round(Math.min(vw, vh) * 0.32));
+
+      const positions = [
+        { x: 4, y: 4 },
+        { x: vw - patch - 4, y: 4 },
+        { x: 4, y: Math.round((vh - patch) / 2) },
+        { x: vw - patch - 4, y: Math.round((vh - patch) / 2) },
+        { x: 4, y: vh - patch - 4 },
+        { x: vw - patch - 4, y: vh - patch - 4 },
+      ];
+      const pos = positions[Math.abs(slotIndex) % positions.length];
+      const ctx = this._bgCtx;
+      ctx.save();
+      ctx.drawImage(
+        this.videoEl,
+        Math.max(0, pos.x),
+        Math.max(0, pos.y),
+        patch,
+        patch,
+        0,
+        0,
+        MOBILENET_SIZE,
+        MOBILENET_SIZE
+      );
+      // Slight contrast variation on higher slot indices for resilient background cluster
+      if (slotIndex >= positions.length) {
+        const alpha = ((slotIndex % 3) + 1) * 0.08;
+        ctx.fillStyle = slotIndex % 2 === 0 ? `rgba(0,0,0,${alpha})` : `rgba(255,255,255,${alpha * 0.6})`;
+        ctx.fillRect(0, 0, MOBILENET_SIZE, MOBILENET_SIZE);
+      }
+      ctx.restore();
+      return this._bgCanvas;
     }
 
     /**

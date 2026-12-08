@@ -83,14 +83,16 @@
     resetToLobby() {
       this.phase = PHASES.LOBBY;
       this.timerPaused = false;
+      this.waitingForFirstShot = false;
       this.remainingMs = 0;
       this.overtime = false;
       this.blindfoldActive = false;
 
       this.round = {
         roundId: null,
-        teamAName: 'Team A (Teachers)',
-        teamBName: 'Team B (Tricksters)',
+        teamAName: 'Pixel Pals',
+        teamBName: 'Tricksters',
+        secretSignName: 'Thumbs up',
         startedAt: null,
         teachTimeUsedMs: 0,
         trickTimeUsedMs: 0,
@@ -122,19 +124,31 @@
      * Peer's team manager can pass `{ teamAName, teamBName }`.
      */
     startRound(params = {}) {
+      const prevA = this.round && this.round.teamAName ? this.round.teamAName : 'Pixel Pals';
+      const prevB = this.round && this.round.teamBName ? this.round.teamBName : 'Tricksters';
+      const prevSign =
+        params.secretSignName !== undefined
+          ? params.secretSignName
+          : this.round && this.round.secretSignName !== undefined
+          ? this.round.secretSignName
+          : 'Thumbs up';
+
       this.ml.clearAll();
       this._roundCounter += 1;
 
+      const autoStart = params.autoStartTimer !== false;
       this.phase = PHASES.TEACH;
-      this.timerPaused = false;
+      this.waitingForFirstShot = !autoStart;
+      this.timerPaused = !autoStart;
       this.remainingMs = this.settings.teachDurationMs;
       this.overtime = false;
       this.blindfoldActive = false;
 
       this.round = {
         roundId: params.roundId || `round-${Date.now()}-${this._roundCounter}`,
-        teamAName: params.teamAName || 'Team A (Teachers)',
-        teamBName: params.teamBName || 'Team B (Tricksters)',
+        teamAName: params.teamAName || prevA,
+        teamBName: params.teamBName || prevB,
+        secretSignName: prevSign,
         startedAt: new Date().toISOString(),
         teachTimeUsedMs: 0,
         trickTimeUsedMs: 0,
@@ -160,6 +174,89 @@
       this._emit('round-start', this.getState());
       this._emit('phase-change', this.getState());
       return this.getState();
+    }
+
+    setSecretSignName(name) {
+      if (this.round) {
+        this.round.secretSignName = String(name || '').trim();
+        this._emit('state-update', this.getState());
+      }
+    }
+
+    setTeamNames({ teamAName, teamBName } = {}) {
+      if (!this.round) return;
+      if (teamAName !== undefined && String(teamAName).trim()) {
+        this.round.teamAName = String(teamAName).trim();
+      }
+      if (teamBName !== undefined && String(teamBName).trim()) {
+        this.round.teamBName = String(teamBName).trim();
+      }
+      this._emit('state-update', this.getState());
+    }
+
+    /**
+     * Called when Team A captures a training shot: automatically starts the 60s Build Timer
+     * if the round was waiting in standby on page load, and stores a clean reference snapshot.
+     */
+    notifyShotCaptured(snapshot = null) {
+      if (this.phase === PHASES.TEACH && this.waitingForFirstShot) {
+        this.waitingForFirstShot = false;
+        this.timerPaused = false;
+      }
+      if (snapshot && this.round) {
+        const secretCount = this.ml.getCounts().secret;
+        if (!this.round.secretReferenceSnapshot || secretCount === 12) {
+          this.round.secretReferenceSnapshot = snapshot;
+        }
+      }
+    }
+
+    /**
+     * Direct beginner-friendly transition: TEACH -> HANDOFF ("HAND OFF TO TEAM B ->").
+     * Automatically ensures clean negative background embeddings and calibrates KNN.
+     */
+    handOffToTeamB(options = {}) {
+      if (this.phase !== PHASES.TEACH && this.phase !== PHASES.VERIFY) {
+        return { ok: false, reason: 'wrong_phase' };
+      }
+      if (typeof this.ml.ensureAutoNegatives === 'function') {
+        this.ml.ensureAutoNegatives(options.peripheralSources || []);
+      }
+      const counts = this.ml.getCounts();
+      if (!options.force && !counts.secretReady) {
+        return { ok: false, reason: 'insufficient_shots', counts };
+      }
+      if (counts.secret < 2 || counts.other < 2) {
+        return { ok: false, reason: 'need_both_classes', counts };
+      }
+      if (options.snapshot && !this.round.secretReferenceSnapshot) {
+        this.round.secretReferenceSnapshot = options.snapshot;
+      }
+      this.ml.calibrate();
+      this.waitingForFirstShot = false;
+      this.timerPaused = false;
+      this.overtime = false;
+      this._enterHandoff();
+      return { ok: true, state: this.getState() };
+    }
+
+    endTrickEarly(fallbackSnapshot = null) {
+      if (this.phase !== PHASES.TRICK) {
+        return { ok: false, reason: 'wrong_phase' };
+      }
+      if (!this.round.trickState.bestAttempt && fallbackSnapshot) {
+        this.round.trickState.bestAttempt = {
+          peakScore: 0,
+          prediction: this.ml.lastPrediction,
+          snapshot: fallbackSnapshot,
+          elapsedMs: this.round.trickTimeUsedMs,
+        };
+      }
+      this._completeRound({
+        winner: 'teamA',
+        reason: 'time_expired',
+      });
+      return { ok: true, result: this.round.result };
     }
 
     pauseTimer() {
@@ -288,8 +385,8 @@
         if (this.remainingMs <= 0) {
           this.remainingMs = 0;
           const counts = this.ml.getCounts();
-          if (counts.isReady) {
-            this.finishTeaching();
+          if (counts.secretReady) {
+            this.handOffToTeamB();
           } else {
             this.overtime = true;
           }
@@ -367,17 +464,15 @@
           ts.warmthZone = 'COLD';
         }
 
-        // Track Team B's highest-scoring attempt for post-round reveal even if they run out of time
-        if (score > ts.peakScore) {
-          ts.peakScore = score;
-          if (score >= 0.12) {
-            ts.bestAttempt = {
-              peakScore: score,
-              prediction,
-              snapshot: typeof captureSnapshotFn === 'function' ? captureSnapshotFn() : null,
-              elapsedMs: this.round.trickTimeUsedMs,
-            };
-          }
+        // Track Team B's highest-scoring attempt (and always capture at least 1 attempt frame)
+        if (score > ts.peakScore || !ts.bestAttempt) {
+          if (score > ts.peakScore) ts.peakScore = score;
+          ts.bestAttempt = {
+            peakScore: ts.peakScore,
+            prediction,
+            snapshot: typeof captureSnapshotFn === 'function' ? captureSnapshotFn() : null,
+            elapsedMs: this.round.trickTimeUsedMs,
+          };
         }
 
         // Sustained hold accumulator with forgiving decay on single-frame jitter
@@ -470,6 +565,7 @@
         winnerTeamName: winner === 'teamB' ? this.round.teamBName : this.round.teamAName,
         winnerRole: winner === 'teamB' ? 'Tricksters' : 'Teachers',
         reason, // 'machine_fooled' | 'time_expired'
+        secretSignName: this.round.secretSignName || 'Secret Sign',
         teamA: {
           name: this.round.teamAName,
           role: 'Teachers',
@@ -510,13 +606,16 @@
     }
 
     getState() {
+      const rawSign = (this.round && this.round.secretSignName) || 'Secret Sign';
       return {
         phase: this.phase,
         timerPaused: this.timerPaused,
+        waitingForFirstShot: Boolean(this.waitingForFirstShot),
         remainingMs: Math.max(0, Math.round(this.remainingMs)),
         remainingSec: Number((Math.max(0, this.remainingMs) / 1000).toFixed(1)),
         overtime: this.overtime,
         blindfoldActive: this.blindfoldActive,
+        visibleSignName: this.blindfoldActive ? 'Hidden' : rawSign,
         counts: this.ml.getCounts(),
         calibration: this.ml.calibration,
         round: this.round,
