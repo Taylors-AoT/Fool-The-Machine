@@ -853,7 +853,7 @@ body {
     flex-wrap: wrap;
     gap: 8px;
   }
-
+}
   /* ===== Title / Setup / Rules / Leaderboard screens (append to css/prototype.css) ===== */
 .screen-overlay {
   position: fixed;
@@ -1012,4 +1012,3 @@ body {
   margin-top: 6px;
 }
 
-}
