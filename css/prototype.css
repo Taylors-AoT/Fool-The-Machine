@@ -957,26 +957,6 @@ body {
   color: #ffffff;
 }
 
-.board-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.board-row {
-  display: grid;
-  grid-template-columns: 28px 1fr auto auto;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  background: rgba(9, 43, 104, 0.55);
-  border: 1px solid var(--border-line);
-  border-radius: 8px;
-}
-
 .board-rank {
   font-family: var(--mono);
   color: var(--text-muted);
@@ -1012,3 +992,138 @@ body {
   margin-top: 6px;
 }
 
+/* ===== Logo Lockups, Clickable Top-Left Home/Restart & Individual Leaderboard Delete ===== */
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 10px 5px 6px;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.brand-home-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-line);
+}
+
+.brand-divider {
+  width: 1px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.aot-logo-header {
+  height: 38px;
+  width: auto;
+  display: block;
+}
+
+.aot-logo-hero {
+  height: 66px;
+  width: auto;
+  display: block;
+  opacity: 0.95;
+}
+
+.hero-ftm-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.hero-ftm-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--bg-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 20px rgba(4, 15, 38, 0.35);
+}
+
+.panel-header-logos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.panel-ftm-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-ftm-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.aot-logo-panel {
+  height: 34px;
+  width: auto;
+  display: block;
+}
+
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 310px;
+  overflow-y: auto;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(9, 43, 104, 0.55);
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+}
+
+.board-del-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--text-muted);
+  border-radius: 5px;
+  width: 26px;
+  height: 26px;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.board-del-btn:hover {
+  color: #ffffff;
+  border-color: var(--coral);
+  background: rgba(251, 113, 133, 0.22);
+}

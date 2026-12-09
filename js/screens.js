@@ -1,7 +1,7 @@
 /**
  * Fool the Machine: Title / Setup / Rules / Leaderboard screens.
  * Sits on top of the existing booth UI and talks to it only through the public
- * window.FoolTheMachine.startRound() API and the window "ftm:round-complete" event.
+ * window.FoolTheMachine API and the window "ftm:round-complete" event.
  */
 (function () {
   'use strict';
@@ -16,12 +16,14 @@
       if (el) el.classList.toggle('hidden', s !== id);
     });
   }
+
   function hideAll() {
     SCREENS.forEach((s) => {
       const el = $(s);
       if (el) el.classList.add('hidden');
     });
   }
+
   function isOpen() {
     return SCREENS.some((s) => $(s) && !$(s).classList.contains('hidden'));
   }
@@ -35,6 +37,7 @@
       return [];
     }
   }
+
   function save(list) {
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
@@ -43,56 +46,87 @@
     }
   }
 
-  /* One entry per team name, keeping that team's best confidence. */
+  /* Record ONLY successful fools (Team B wins), keeping each team's highest AI confidence. */
   function recordRound(result) {
-    if (!result || !result.teamB) return;
-    const name = result.teamB.name;
+    if (!result || !result.teamB || result.winner !== 'teamB') return;
+    const name = String(result.teamB.name || '').trim();
     const pct = Math.round((result.teamB.peakScore || 0) * 100);
     if (!name || pct <= 0) return;
 
-    const list = load();
-    const entry = { name, pct, won: result.winner === 'teamB', at: Date.now() };
+    const list = load().filter((e) => e && e.won === true);
+    const entry = { name, pct, won: true, at: Date.now() };
     const i = list.findIndex((e) => e.name.toLowerCase() === name.toLowerCase());
-    if (i === -1) list.push(entry);
-    else if (pct > list[i].pct) list[i] = entry;
+    if (i === -1) {
+      list.push(entry);
+    } else if (pct > list[i].pct) {
+      list[i] = entry;
+    }
 
     list.sort((a, b) => b.pct - a.pct);
-    save(list.slice(0, 50));
+    save(list);
+  }
+
+  function deleteScore(index) {
+    const successfulFools = load()
+      .filter((e) => e && e.won === true)
+      .sort((a, b) => b.pct - a.pct);
+
+    const target = successfulFools[index];
+    if (!target) return;
+
+    if (window.confirm(`Delete ${target.name}'s score (${target.pct}%)?`)) {
+      successfulFools.splice(index, 1);
+      save(successfulFools);
+      renderBoard();
+    }
   }
 
   function renderBoard() {
     const ol = $('board-list');
     if (!ol) return;
     ol.textContent = '';
-    const top = load().slice(0, 5);
 
-    if (top.length === 0) {
+    const successfulFools = load()
+      .filter((e) => e && e.won === true)
+      .sort((a, b) => b.pct - a.pct);
+
+    if (successfulFools.length === 0) {
       const li = document.createElement('li');
       li.className = 'board-empty';
-      li.textContent = 'No scores yet. Play a round!';
+      li.textContent = 'No successful fools yet. Be the first to trick the AI!';
       ol.appendChild(li);
       return;
     }
 
-    top.forEach((e, i) => {
+    successfulFools.forEach((e, i) => {
       const li = document.createElement('li');
       li.className = 'board-row';
+
       [
         ['board-rank', String(i + 1)],
         ['board-name', e.name],
         ['board-pct', e.pct + '%'],
-        ['board-tag', e.won ? 'Fooled it' : 'AI held'],
       ].forEach(([cls, text]) => {
         const span = document.createElement('span');
         span.className = cls;
         span.textContent = text;
         li.appendChild(span);
       });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'board-del-btn';
+      delBtn.title = `Delete ${e.name}'s score`;
+      delBtn.setAttribute('aria-label', `Delete ${e.name}'s score`);
+      delBtn.textContent = '×';
+      delBtn.addEventListener('click', () => deleteScore(i));
+      li.appendChild(delBtn);
+
       ol.appendChild(li);
     });
   }
 
-  /* ---- Wiring (runs after the page has loaded, so script position does not matter) ---- */
+  /* ---- Wiring ---- */
   function on(id, type, handler) {
     const el = $(id);
     if (!el) {
@@ -109,16 +143,17 @@
       renderBoard();
       show('screen-board');
     });
+
     ['btn-setup-back', 'btn-rules-back', 'btn-board-back'].forEach((id) => {
       on(id, 'click', () => show('screen-title'));
     });
-    on('btn-menu', 'click', () => show('screen-title'));
 
-    on('btn-board-clear', 'click', () => {
-      if (window.confirm('Clear the leaderboard? This cannot be undone.')) {
-        save([]);
-        renderBoard();
+    // Top-left "Fool the Machine" logo acts as both Home and Restart
+    on('btn-brand-home', 'click', () => {
+      if (window.FoolTheMachine && typeof window.FoolTheMachine.resetToLobby === 'function') {
+        window.FoolTheMachine.resetToLobby();
       }
+      show('screen-title');
     });
 
     on('setup-form', 'submit', (e) => {

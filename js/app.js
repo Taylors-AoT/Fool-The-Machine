@@ -16,7 +16,6 @@
   const BURST_STEP_MS = 110;
 
   const el = {
-    btnRestartTop: document.getElementById('btn-restart-top'),
     btnOpenSettings: document.getElementById('btn-open-settings'),
 
     teamAvatar: document.getElementById('team-avatar'),
@@ -823,7 +822,6 @@
     game.on('state-update', renderUI);
 
     // Top Header Buttons
-    el.btnRestartTop.addEventListener('click', () => startFreshBuildStandby());
     el.btnOpenSettings.addEventListener('click', openSettings);
     el.btnWebcamQuick.addEventListener('click', openSettings);
     el.btnCloseSettings.addEventListener('click', closeSettings);
