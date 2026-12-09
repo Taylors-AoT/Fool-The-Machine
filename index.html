@@ -1,4 +1,349 @@
-<!-- ============ 1) In index.html, add inside <div class="header-actions">, before the Restart button ============ -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fool the Machine</title>
+  <link rel="stylesheet" href="./css/prototype.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Top Header -->
+    <header class="top-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3"></path>
+          </svg>
+        </span>
+        <h1 class="brand-title">Fool the Machine</h1>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-restart-top" class="ghost-btn" type="button">Restart</button>
+        <button id="btn-open-settings" class="ghost-btn" type="button">Settings</button>
+      </div>
+    </header>
+
+    <!-- Main Booth Layout -->
+    <main class="booth-grid">
+      <!-- LEFT COLUMN: Context Row + Camera Frame + 3-Step Pipeline -->
+      <section class="stage-col">
+        <div class="context-row">
+          <div class="team-sign-group">
+            <div class="team-card">
+              <span id="team-avatar" class="team-avatar">A</span>
+              <div class="team-meta">
+                <span id="team-role-label" class="team-role">TEAM A · BUILDS</span>
+                <span id="team-name-label" class="team-name">Pixel Pals</span>
+              </div>
+            </div>
+
+            <div class="sign-wrap">
+              <span class="sign-label-prefix">Sign:</span>
+              <input
+                id="sign-name-input"
+                class="sign-input"
+                type="text"
+                maxlength="28"
+                value="Thumbs up"
+                aria-label="Secret sign name"
+                title="Click to name Team A's secret sign"
+              />
+              <span id="sign-name-static" class="sign-static hidden">Hidden</span>
+            </div>
+          </div>
+
+          <div id="status-pill" class="status-pill">COLLECT 20 SHOTS</div>
+        </div>
+
+        <!-- Live Camera Box -->
+        <div class="camera-stage">
+          <video id="webcam-video" autoplay playsinline muted></video>
+          <canvas id="overlay-canvas" width="640" height="480"></canvas>
+
+          <!-- Four Viewfinder Corner Brackets -->
+          <span class="corner tl" aria-hidden="true"></span>
+          <span class="corner tr" aria-hidden="true"></span>
+          <span class="corner bl" aria-hidden="true"></span>
+          <span class="corner br" aria-hidden="true"></span>
+
+          <div class="camera-hud-top">
+            <div class="cam-ready-pill">
+              <span id="cam-dot" class="cam-dot"></span>
+              <span id="cam-status-text">LOADING AI...</span>
+            </div>
+            <button id="btn-webcam-quick" class="cam-source-btn" type="button">WEBCAM</button>
+          </div>
+
+          <!-- Minimal Line-Art Hand Target Hint (fades out after first shot) -->
+          <div id="hand-guide" class="hand-guide" aria-hidden="true">
+            <svg width="88" height="106" viewBox="0 0 88 106" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M36 54V22a6 6 0 0 1 12 0v26" />
+              <path d="M48 44V28a6 6 0 0 1 12 0v22" />
+              <path d="M60 47V35a6 6 0 0 1 12 0v28c0 16-11 28-27 28h-3c-13 0-23-8-28-20l-6-15a6 6 0 0 1 10-6l6 9V34a6 6 0 0 1 12 0v20" />
+            </svg>
+          </div>
+
+          <!-- Only shown when Simulated Camera is enabled in Settings -->
+          <div id="synth-bar" class="synth-pill-bar hidden">
+            <button class="synth-btn active" data-pattern="empty" type="button">Empty</button>
+            <button class="synth-btn" data-pattern="decoy_hand" type="button">Hand</button>
+            <button class="synth-btn" data-pattern="secret_star" type="button">Star</button>
+            <button class="synth-btn" data-pattern="trick_gear" type="button">Gear</button>
+            <button class="synth-btn" data-pattern="trick_mug" type="button">Mug</button>
+          </div>
+        </div>
+
+        <!-- Bottom 3-Step Pipeline Status Bar -->
+        <div class="pipeline-bar">
+          <div id="pipe-step-1" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span id="pipe-text-1">1. Training shots (0/20)</span>
+          </div>
+          <div id="pipe-line-1" class="pipe-line"></div>
+          <div id="pipe-step-2" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span id="pipe-text-2">2. Embeddings</span>
+          </div>
+          <div id="pipe-line-2" class="pipe-line"></div>
+          <div id="pipe-step-3" class="pipe-step">
+            <span class="pipe-dot"></span>
+            <span id="pipe-text-3">3. Model ready</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Strictly 3 Minimalist Stacked Blocks -->
+      <aside class="sidebar-col">
+        <!-- BLOCK 1: Timer Card -->
+        <div class="side-card">
+          <div class="card-meta-row">
+            <span id="timer-title">⏱ BUILD TIME</span>
+            <span>
+              <button id="btn-pause-inline" class="tiny-link-btn hidden" type="button" style="margin-right:8px;">Pause</button>
+              <span id="timer-max-text">60S MAX</span>
+            </span>
+          </div>
+          <div id="timer-value" class="timer-value">60s</div>
+          <div class="bar-track">
+            <div id="timer-bar-fill" class="bar-fill-white"></div>
+          </div>
+        </div>
+
+        <!-- BLOCK 2: Active Phase Card (Only one sub-view shown at a time) -->
+        <div class="side-card">
+          <!-- View A: Team A Teaching -->
+          <div id="view-teach">
+            <div class="metric-big-row">
+              <span id="shot-count-num" class="metric-big">0</span>
+              <span class="metric-sub">/ <span id="shot-min-num">20</span> min shots</span>
+            </div>
+            <div class="bar-track thick">
+              <div id="shot-bar-fill" class="bar-fill-mint"></div>
+            </div>
+            <button id="btn-capture-burst" class="primary-white-btn" type="button" disabled>
+              LOADING AI MODEL...
+            </button>
+            <div class="sub-hint-row">
+              <span id="teach-micro-hint">Place your sign in the dashed box</span>
+              <button id="btn-reset-shots" class="tiny-link-btn hidden" type="button">Reset shots</button>
+            </div>
+          </div>
+
+          <!-- View B: Team B Handoff -->
+          <div id="view-handoff" class="hidden">
+            <div class="card-meta-row">
+              <span>SWITCH TEAMS</span>
+              <span style="color:var(--mint);">MODEL LOCKED</span>
+            </div>
+            <p class="phase-brief">
+              <strong>Team A</strong> step aside! <strong>Team B</strong> has 60 seconds to trick the AI using a <strong>different</strong> sign or object.
+            </p>
+            <button id="btn-start-trick" class="primary-white-btn" type="button">
+              START TEAM B TIMER →
+            </button>
+          </div>
+
+          <!-- View C: Team B Trickster Match Meter -->
+          <div id="view-trick" class="hidden">
+            <div class="metric-big-row">
+              <span id="match-pct-num" class="metric-big">0%</span>
+              <span class="metric-sub">/ <span id="goal-pct-num">72%</span> to fool AI</span>
+            </div>
+            <div class="bar-track thick">
+              <div id="match-bar-fill" class="bar-fill-mint"></div>
+            </div>
+            <div class="sub-hint-row" style="margin-top:14px;">
+              <span id="trick-status-hint">Show a different gesture or object</span>
+              <span id="hold-status-pct" style="font-family:var(--mono);color:var(--mint);"></span>
+            </div>
+            <div id="hold-track-wrap" class="bar-track hidden" style="margin-top:8px;">
+              <div id="hold-bar-fill" class="bar-fill-mint"></div>
+            </div>
+          </div>
+
+          <!-- View D: Referee Quick Ruling -->
+          <div id="view-judge" class="hidden">
+            <div class="judge-row">
+              <img id="judge-trick-img" class="judge-thumb" alt="Team B trigger shot" />
+              <div>
+                <div style="font-weight:700;font-size:15px;color:var(--mint);">AI Accepted It!</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">
+                  Host check: Did Team B use <strong>something else</strong> (not Team A's exact sign)?
+                </div>
+              </div>
+            </div>
+            <button id="btn-confirm-trick" class="primary-white-btn" type="button" style="margin-top:6px;">
+              YES — TEAM B FOOLED IT!
+            </button>
+            <button id="btn-reject-trick" class="outline-action-btn" type="button" style="margin-top:8px;">
+              NO — SAME SIGN (KEEP TRYING)
+            </button>
+          </div>
+
+          <!-- View E: Round Complete Reveal -->
+          <div id="view-reveal" class="hidden">
+            <div id="reveal-headline" style="font-size:17px;font-weight:800;color:var(--mint);">
+              TEAM B FOOLED THE AI!
+            </div>
+            <div id="reveal-subline" style="font-size:12px;color:var(--text-muted);margin-top:3px;"></div>
+
+            <div class="reveal-pair">
+              <div class="reveal-box">
+                <span>Team A Sign</span>
+                <img id="reveal-secret-img" alt="Team A secret sign" />
+              </div>
+              <div class="reveal-box">
+                <span id="reveal-trick-caption">Team B Trick</span>
+                <img id="reveal-trick-img" alt="Team B attempt" />
+              </div>
+            </div>
+
+            <details class="why-details">
+              <summary>Why did the AI see this?</summary>
+              <div id="reveal-why-text" style="margin-top:6px;line-height:1.45;"></div>
+            </details>
+          </div>
+        </div>
+
+        <!-- BLOCK 3: Bottom Phase Transition Button -->
+        <button id="btn-bottom-action" class="outline-action-btn" type="button" disabled>
+          HAND OFF TO TEAM B →
+        </button>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Tucked-Away Settings & Host Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="settings-drawer" class="settings-drawer hidden" aria-label="Game Settings">
+    <div class="drawer-header">
+      <h2>Host &amp; AI Settings</h2>
+      <button id="btn-close-settings" class="ghost-btn" type="button">Close</button>
+    </div>
+
+    <div class="drawer-section">
+      <h3>Teams</h3>
+      <div class="setting-field">
+        <label for="input-team-a"><span>Team A (Builders)</span></label>
+        <input id="input-team-a" type="text" maxlength="28" value="Pixel Pals" />
+      </div>
+      <div class="setting-field">
+        <label for="input-team-b"><span>Team B (Tricksters)</span></label>
+        <input id="input-team-b" type="text" maxlength="28" value="Tricksters" />
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <h3>Camera</h3>
+      <div class="setting-field">
+        <label for="camera-select"><span>Video Source</span></label>
+        <select id="camera-select">
+          <option value="webcam">Default Webcam</option>
+          <option value="synthetic">Simulated Test Feed (No Webcam)</option>
+        </select>
+      </div>
+      <div class="setting-field">
+        <label for="mirror-select"><span>Mirror Webcam</span></label>
+        <select id="mirror-select">
+          <option value="on" selected>Mirrored (Recommended)</option>
+          <option value="off">Normal (Unmirrored)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <h3>Gameplay &amp; AI Tuning</h3>
+      <div class="setting-field">
+        <label for="ctrl-strictness"><span>AI Difficulty</span></label>
+        <select id="ctrl-strictness">
+          <option value="lenient">Easy to Fool (Beginner Booth)</option>
+          <option value="standard" selected>Balanced (Recommended)</option>
+          <option value="strict">Strict Match</option>
+        </select>
+      </div>
+      <div class="setting-field">
+        <label for="ctrl-threshold"><span>Match Goal</span><strong id="val-threshold">72%</strong></label>
+        <input id="ctrl-threshold" type="range" min="0.50" max="0.90" step="0.02" value="0.72" />
+      </div>
+      <div class="setting-field">
+        <label for="ctrl-hold"><span>Hold Steady Time</span><strong id="val-hold">1.5s</strong></label>
+        <input id="ctrl-hold" type="range" min="0.5" max="3.0" step="0.25" value="1.5" />
+      </div>
+      <div class="setting-field">
+        <label for="ctrl-minshots"><span>Min Training Shots</span><strong id="val-minshots">20</strong></label>
+        <input id="ctrl-minshots" type="range" min="6" max="40" step="2" value="20" />
+      </div>
+      <div class="setting-field">
+        <label for="ctrl-duration"><span>Phase Timer</span><strong id="val-duration">60s</strong></label>
+        <input id="ctrl-duration" type="range" min="30" max="90" step="15" value="60" />
+      </div>
+    </div>
+
+    <details class="drawer-section">
+      <summary style="cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--text-muted);text-transform:uppercase;">
+        Advanced ML &amp; Diagnostics
+      </summary>
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+        <button id="btn-add-decoy" class="ghost-btn" type="button" style="width:100%;padding:8px;">
+          + Capture Background / Decoy (+3)
+        </button>
+        <div class="diag-grid">
+          <span>Backend: <strong id="diag-backend">--</strong></span>
+          <span>FPS: <strong id="diag-fps">0</strong></span>
+          <span>Infer: <strong id="diag-ms">0 ms</strong></span>
+          <span>Tensors: <strong id="diag-tensors">0</strong></span>
+          <span>Sign Shots: <strong id="diag-secret">0</strong></span>
+          <span>Bg/Other: <strong id="diag-other">0</strong></span>
+          <span>KNN Vote: <strong id="diag-knn">0%</strong></span>
+          <span>Cosine Sim: <strong id="diag-sim">0.00</strong></span>
+        </div>
+        <div>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--text-muted);">Latest Peer Event (ftm:round-complete):</span>
+          <pre id="diag-json" class="json-box">No completed round yet.</pre>
+        </div>
+      </div>
+    </details>
+  </aside>
+
+  <!-- Client-Side TensorFlow.js + Pretrained MobileNet + KNN Classifier -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js"></script>
+
+  <!-- Core Modules -->
+  <script src="./js/ml-engine.js"></script>
+  <script src="./js/camera.js"></script>
+  <script src="./js/game-engine.js"></script>
+  <script src="./js/app.js"></script>
+
+</body>
+</html>
+
+  <!-- ============ 1) In index.html, add inside <div class="header-actions">, before the Restart button ============ -->
 <button id="btn-menu" class="ghost-btn" type="button">Menu</button>
 
 
@@ -62,4 +407,4 @@
 
 
 <!-- ============ 3) In index.html, add as the LAST script tag (after ./js/app.js) ============ -->
-<script src="./js/screens.js"></script>
+<script src="./js/screens.js"></script>t src="./js/screens.js"></script>
