@@ -1027,9 +1027,3 @@
     bootstrap();
   }
 })();
-
-// Top Header Buttons
-    if (el.btnRestartTop) {
-      el.btnRestartTop.addEventListener('click', () => startFreshBuildStandby());
-    }
-    el.btnOpenSettings.addEventListener('click', openSettings);
