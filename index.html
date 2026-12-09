@@ -341,3 +341,69 @@
   <script src="./js/app.js"></script>
 </body>
 </html>
+
+<!-- ============ 1) In index.html, add inside <div class="header-actions">, before the Restart button ============ -->
+<button id="btn-menu" class="ghost-btn" type="button">Menu</button>
+
+
+<!-- ============ 2) In index.html, paste right after <body> (before <div class="app-shell">) ============ -->
+
+<!-- Title page -->
+<div id="screen-title" class="screen-overlay">
+  <h1 class="title-logo">Fool The Machine</h1>
+  <p class="title-sub">Teach the AI a secret sign. Then try to trick it.</p>
+  <div class="title-actions">
+    <button id="btn-title-play" class="primary-white-btn" type="button">Play</button>
+    <button id="btn-title-rules" class="outline-action-btn" type="button">Rules</button>
+    <button id="btn-title-board" class="outline-action-btn" type="button">Leaderboard</button>
+  </div>
+</div>
+
+<!-- Setup page: team names + Team A's secret sign -->
+<div id="screen-setup" class="screen-overlay hidden">
+  <form id="setup-form" class="screen-panel" autocomplete="off">
+    <h2>Set up the round</h2>
+    <label class="field-label" for="setup-team-a">Team A (builds the model)</label>
+    <input id="setup-team-a" class="screen-input" type="text" maxlength="28" required placeholder="e.g. Pixel Pals">
+    <label class="field-label" for="setup-team-b">Team B (tricksters)</label>
+    <input id="setup-team-b" class="screen-input" type="text" maxlength="28" required placeholder="e.g. Sneaky Shapes">
+    <label class="field-label" for="setup-sign">Secret sign (Team A only: Team B look away!)</label>
+    <input id="setup-sign" class="screen-input" type="text" maxlength="28" required placeholder="e.g. Thumbs up">
+    <button class="primary-white-btn" type="submit">Start building</button>
+    <button id="btn-setup-back" class="tiny-link-btn" type="button">← Back</button>
+  </form>
+</div>
+
+<!-- Rules page -->
+<div id="screen-rules" class="screen-overlay hidden">
+  <div class="screen-panel">
+    <h2>Rules</h2>
+    <ol class="rules-list">
+      <li><strong>Two teams, one host.</strong> Team A teaches the AI a secret sign. Team B tries to fool it. The host referees.</li>
+      <li><strong>Team A builds.</strong> Hold your sign in the dashed square and press <strong>Capture sample</strong> (or Space) until you have at least 20 shots. Tilt and move a little between shots. The 60 second timer starts at your first shot.</li>
+      <li><strong>Hand off.</strong> Team A steps away from the camera. The sign name is hidden from Team B.</li>
+      <li><strong>Team B tricks.</strong> You have 60 seconds to show a <strong>different</strong> gesture or object. Get the AI's match meter to the goal (72% by default) and hold it there for 1.5 seconds.</li>
+      <li><strong>Host check.</strong> When the AI locks on, the clock pauses. If Team B used something else, Team B wins. If it was Team A's actual sign, the round continues.</li>
+      <li><strong>Time runs out?</strong> The AI held strong and Team A wins.</li>
+      <li><strong>Leaderboard.</strong> Each round records the highest confidence Team B got out of the AI. The top 5 teams are shown.</li>
+    </ol>
+    <button id="btn-rules-back" class="primary-white-btn" type="button">Back</button>
+  </div>
+</div>
+
+<!-- Leaderboard page -->
+<div id="screen-board" class="screen-overlay hidden">
+  <div class="screen-panel">
+    <h2>Leaderboard</h2>
+    <p class="title-sub">Top 5 by highest AI confidence</p>
+    <ol id="board-list" class="board-list"></ol>
+    <div class="board-actions">
+      <button id="btn-board-clear" class="outline-action-btn" type="button">Clear leaderboard</button>
+      <button id="btn-board-back" class="primary-white-btn" type="button">Back</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============ 3) In index.html, add as the LAST script tag (after ./js/app.js) ============ -->
+<script src="./js/screens.js"></script>
