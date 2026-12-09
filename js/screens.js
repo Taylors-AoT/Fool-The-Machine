@@ -1,7 +1,7 @@
 /**
  * Fool the Machine: Title / Setup / Rules / Leaderboard screens.
  * Sits on top of the existing booth UI and talks to it only through the public
- * window.FoolTheMachine API and the window "ftm:round-complete" event.
+ * window.FoolTheMachine.startRound() API and the window "ftm:round-complete" event.
  */
 (function () {
   'use strict';
@@ -16,14 +16,12 @@
       if (el) el.classList.toggle('hidden', s !== id);
     });
   }
-
   function hideAll() {
     SCREENS.forEach((s) => {
       const el = $(s);
       if (el) el.classList.add('hidden');
     });
   }
-
   function isOpen() {
     return SCREENS.some((s) => $(s) && !$(s).classList.contains('hidden'));
   }
@@ -37,7 +35,6 @@
       return [];
     }
   }
-
   function save(list) {
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
@@ -46,142 +43,95 @@
     }
   }
 
-  /* Record all successful fools ordered by highest AI confidence. */
+  /* One entry per team name, keeping that team's best confidence. */
   function recordRound(result) {
-    if (!result || result.winner !== 'teamB' || !result.teamB) return;
+    if (!result || !result.teamB) return;
     const name = result.teamB.name;
     const pct = Math.round((result.teamB.peakScore || 0) * 100);
-    if (!name) return;
+    if (!name || pct <= 0) return;
 
     const list = load();
-    list.push({
-      id: result.roundId || String(Date.now()),
-      name,
-      pct,
-      won: true,
-      at: Date.now(),
-    });
+    const entry = { name, pct, won: result.winner === 'teamB', at: Date.now() };
+    const i = list.findIndex((e) => e.name.toLowerCase() === name.toLowerCase());
+    if (i === -1) list.push(entry);
+    else if (pct > list[i].pct) list[i] = entry;
 
     list.sort((a, b) => b.pct - a.pct);
-    save(list);
-  }
-
-  function deleteScore(index) {
-    const list = load();
-    if (index >= 0 && index < list.length) {
-      list.splice(index, 1);
-      save(list);
-      renderBoard();
-    }
+    save(list.slice(0, 50));
   }
 
   function renderBoard() {
     const ol = $('board-list');
     if (!ol) return;
     ol.textContent = '';
+    const top = load().slice(0, 5);
 
-    const fools = load()
-      .filter((e) => e.won !== false)
-      .sort((a, b) => b.pct - a.pct);
-
-    if (fools.length === 0) {
+    if (top.length === 0) {
       const li = document.createElement('li');
       li.className = 'board-empty';
-      li.textContent = 'No successful fools yet. Play a round and trick the machine!';
+      li.textContent = 'No scores yet. Play a round!';
       ol.appendChild(li);
       return;
     }
 
-    fools.forEach((e, i) => {
+    top.forEach((e, i) => {
       const li = document.createElement('li');
       li.className = 'board-row';
-
-      const spanRank = document.createElement('span');
-      spanRank.className = 'board-rank';
-      spanRank.textContent = String(i + 1);
-      li.appendChild(spanRank);
-
-      const spanName = document.createElement('span');
-      spanName.className = 'board-name';
-      spanName.textContent = e.name;
-      li.appendChild(spanName);
-
-      const spanPct = document.createElement('span');
-      spanPct.className = 'board-pct';
-      spanPct.textContent = e.pct + '%';
-      li.appendChild(spanPct);
-
-      const spanTag = document.createElement('span');
-      spanTag.className = 'board-tag';
-      spanTag.textContent = 'Fooled it';
-      li.appendChild(spanTag);
-
-      const btnDelete = document.createElement('button');
-      btnDelete.type = 'button';
-      btnDelete.className = 'delete-score-btn';
-      btnDelete.innerHTML = '&#x1F5D1;';
-      btnDelete.title = 'Delete this score';
-      btnDelete.setAttribute('aria-label', `Delete ${e.name}'s score`);
-      btnDelete.addEventListener('click', (event) => {
-        event.stopPropagation();
-        if (window.confirm(`Delete ${e.name}'s score (${e.pct}%)?`)) {
-          const all = load();
-          const targetIdx = all.findIndex(
-            (item) => (item.id && item.id === e.id) || (item.at === e.at && item.name === e.name)
-          );
-          if (targetIdx !== -1) deleteScore(targetIdx);
-        }
+      [
+        ['board-rank', String(i + 1)],
+        ['board-name', e.name],
+        ['board-pct', e.pct + '%'],
+        ['board-tag', e.won ? 'Fooled it' : 'AI held'],
+      ].forEach(([cls, text]) => {
+        const span = document.createElement('span');
+        span.className = cls;
+        span.textContent = text;
+        li.appendChild(span);
       });
-      li.appendChild(btnDelete);
-
       ol.appendChild(li);
     });
   }
 
-  /* ---- Wiring ---- */
+  /* ---- Wiring (runs after the page has loaded, so script position does not matter) ---- */
   function on(id, type, handler) {
     const el = $(id);
-    if (!el) return;
+    if (!el) {
+      console.warn('[FTM screens] missing element #' + id + ' (check index.html)');
+      return;
+    }
     el.addEventListener(type, handler);
   }
 
   function init() {
-    on('btn-title-play', 'click', () => {
-      if (window.FoolTheMachine) {
-        window.FoolTheMachine.resetToLobby();
-      }
-      hideAll();
-    });
-
+    on('btn-title-play', 'click', () => show('screen-setup'));
     on('btn-title-rules', 'click', () => show('screen-rules'));
-
     on('btn-title-board', 'click', () => {
       renderBoard();
       show('screen-board');
     });
-
     ['btn-setup-back', 'btn-rules-back', 'btn-board-back'].forEach((id) => {
       on(id, 'click', () => show('screen-title'));
     });
+    on('btn-menu', 'click', () => show('screen-title'));
 
-    ['brand-logo-btn', 'brand-logo-btn-setup', 'brand-logo-btn-rules', 'brand-logo-btn-board'].forEach((id) => {
-      on(id, 'click', () => {
-        if (window.FoolTheMachine) {
-          window.FoolTheMachine.resetToLobby();
-        }
-        show('screen-title');
-      });
+    on('btn-board-clear', 'click', () => {
+      if (window.confirm('Clear the leaderboard? This cannot be undone.')) {
+        save([]);
+        renderBoard();
+      }
     });
 
     on('setup-form', 'submit', (e) => {
       e.preventDefault();
-      if (window.FoolTheMachine) {
-        window.FoolTheMachine.startRound({
-          teamAName: $('setup-team-a').value.trim() || 'Team A',
-          teamBName: $('setup-team-b').value.trim() || 'Team B',
-          secretSignName: $('setup-sign').value.trim() || 'Secret sign',
-        });
+      if (!window.FoolTheMachine) {
+        console.warn('[FTM screens] window.FoolTheMachine not found. Is app.js loaded?');
+        return;
       }
+      window.FoolTheMachine.startRound({
+        teamAName: $('setup-team-a').value.trim() || 'Team A',
+        teamBName: $('setup-team-b').value.trim() || 'Team B',
+        secretSignName: $('setup-sign').value.trim() || 'Secret sign',
+      });
       hideAll();
     });
 
@@ -199,9 +149,11 @@
   window.addEventListener(
     'keydown',
     (e) => {
-      if (isOpen() && (e.code === 'Space' || e.code === 'KeyS')) {
-        e.stopImmediatePropagation();
-      }
+      if (isOpen() && (e.code === 'Space' || e.code === 'KeyS')) e.stopImmediatePropagation();
+    },
+    true
+  );
+})();
     },
     true
   );
