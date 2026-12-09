@@ -854,3 +854,161 @@ body {
     gap: 8px;
   }
 }
+
+/* ===== Title / Setup / Rules / Leaderboard screens (append to css/prototype.css) ===== */
+.screen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  overflow-y: auto;
+  background-color: var(--bg-blue);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.title-logo {
+  margin: 0;
+  font-size: clamp(40px, 8vw, 84px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+.title-sub {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.title-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(320px, 90vw);
+  margin-top: 10px;
+}
+
+.title-actions .primary-white-btn,
+.board-actions .primary-white-btn {
+  margin-top: 0;
+}
+
+.screen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(480px, 92vw);
+  padding: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-line);
+  border-radius: 10px;
+}
+
+.screen-panel h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+.field-label {
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.screen-input {
+  padding: 10px 12px;
+  background: var(--bg-card-deep);
+  color: #ffffff;
+  border: 1px solid var(--border-line);
+  border-radius: 6px;
+  font-family: var(--sans);
+  font-size: 15px;
+}
+
+.screen-input:focus {
+  outline: none;
+  border-color: #ffffff;
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.rules-list strong {
+  color: #ffffff;
+}
+
+.board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(9, 43, 104, 0.55);
+  border: 1px solid var(--border-line);
+  border-radius: 8px;
+}
+
+.board-rank {
+  font-family: var(--mono);
+  color: var(--text-muted);
+}
+
+.board-name {
+  font-weight: 700;
+}
+
+.board-pct {
+  font-family: var(--mono);
+  font-weight: 800;
+  color: var(--mint);
+}
+
+.board-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.board-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.board-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
