@@ -11,13 +11,19 @@
   const $ = (id) => document.getElementById(id);
 
   function show(id) {
-    SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== id));
+    SCREENS.forEach((s) => {
+      const el = $(s);
+      if (el) el.classList.toggle('hidden', s !== id);
+    });
   }
   function hideAll() {
-    SCREENS.forEach((s) => $(s).classList.add('hidden'));
+    SCREENS.forEach((s) => {
+      const el = $(s);
+      if (el) el.classList.add('hidden');
+    });
   }
   function isOpen() {
-    return SCREENS.some((s) => !$(s).classList.contains('hidden'));
+    return SCREENS.some((s) => $(s) && !$(s).classList.contains('hidden'));
   }
 
   /* ---- Leaderboard storage (this browser only) ---- */
@@ -56,6 +62,7 @@
 
   function renderBoard() {
     const ol = $('board-list');
+    if (!ol) return;
     ol.textContent = '';
     const top = load().slice(0, 5);
 
@@ -85,36 +92,58 @@
     });
   }
 
-  /* ---- Wiring ---- */
-  $('btn-title-play').addEventListener('click', () => show('screen-setup'));
-  $('btn-title-rules').addEventListener('click', () => show('screen-rules'));
-  $('btn-title-board').addEventListener('click', () => {
-    renderBoard();
-    show('screen-board');
-  });
-  ['btn-setup-back', 'btn-rules-back', 'btn-board-back'].forEach((id) => {
-    $(id).addEventListener('click', () => show('screen-title'));
-  });
-  $('btn-menu').addEventListener('click', () => show('screen-title'));
-
-  $('btn-board-clear').addEventListener('click', () => {
-    if (window.confirm('Clear the leaderboard? This cannot be undone.')) {
-      save([]);
-      renderBoard();
+  /* ---- Wiring (runs after the page has loaded, so script position does not matter) ---- */
+  function on(id, type, handler) {
+    const el = $(id);
+    if (!el) {
+      console.warn('[FTM screens] missing element #' + id + ' (check index.html)');
+      return;
     }
-  });
+    el.addEventListener(type, handler);
+  }
 
-  $('setup-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    window.FoolTheMachine.startRound({
-      teamAName: $('setup-team-a').value.trim() || 'Team A',
-      teamBName: $('setup-team-b').value.trim() || 'Team B',
-      secretSignName: $('setup-sign').value.trim() || 'Secret sign',
+  function init() {
+    on('btn-title-play', 'click', () => show('screen-setup'));
+    on('btn-title-rules', 'click', () => show('screen-rules'));
+    on('btn-title-board', 'click', () => {
+      renderBoard();
+      show('screen-board');
     });
-    hideAll();
-  });
+    ['btn-setup-back', 'btn-rules-back', 'btn-board-back'].forEach((id) => {
+      on(id, 'click', () => show('screen-title'));
+    });
+    on('btn-menu', 'click', () => show('screen-title'));
 
-  window.addEventListener('ftm:round-complete', (e) => recordRound(e.detail));
+    on('btn-board-clear', 'click', () => {
+      if (window.confirm('Clear the leaderboard? This cannot be undone.')) {
+        save([]);
+        renderBoard();
+      }
+    });
+
+    on('setup-form', 'submit', (e) => {
+      e.preventDefault();
+      if (!window.FoolTheMachine) {
+        console.warn('[FTM screens] window.FoolTheMachine not found. Is app.js loaded?');
+        return;
+      }
+      window.FoolTheMachine.startRound({
+        teamAName: $('setup-team-a').value.trim() || 'Team A',
+        teamBName: $('setup-team-b').value.trim() || 'Team B',
+        secretSignName: $('setup-sign').value.trim() || 'Secret sign',
+      });
+      hideAll();
+    });
+
+    window.addEventListener('ftm:round-complete', (e) => recordRound(e.detail));
+    console.log('[FTM screens] ready');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 
   /* Space / S must not trigger a capture while a menu screen is covering the booth. */
   window.addEventListener(
