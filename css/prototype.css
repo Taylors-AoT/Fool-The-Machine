@@ -1023,17 +1023,27 @@ body {
   background: rgba(255, 255, 255, 0.22);
 }
 
-.aot-logo-header {
-  height: 38px;
+.aot-logo-hero,
+.aot-logo-header,
+.aot-logo-panel {
   width: auto;
   display: block;
+  object-fit: contain;
+  mix-blend-mode: lighten;
 }
 
 .aot-logo-hero {
-  height: 66px;
-  width: auto;
-  display: block;
-  opacity: 0.95;
+  height: 68px;
+  max-width: 90vw;
+  opacity: 0.96;
+}
+
+.aot-logo-header {
+  height: 38px;
+}
+
+.aot-logo-panel {
+  height: 34px;
 }
 
 .hero-ftm-lockup {
@@ -1075,12 +1085,6 @@ body {
   font-size: 14px;
   font-weight: 700;
   color: #ffffff;
-}
-
-.aot-logo-panel {
-  height: 34px;
-  width: auto;
-  display: block;
 }
 
 .board-list {
@@ -1126,4 +1130,30 @@ body {
   color: #ffffff;
   border-color: var(--coral);
   background: rgba(251, 113, 133, 0.22);
+}
+
+.peak-badge {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-line);
+  color: var(--mint);
+}
+
+.board-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.board-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
